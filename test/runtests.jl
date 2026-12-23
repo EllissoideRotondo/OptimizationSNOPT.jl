@@ -316,6 +316,25 @@ end
     @test SciMLBase.successful_retcode(fetch(task))
 end
 
+@testset "Element types of the start and the bounds" begin
+    objective(x, p) = (x[1] - 1)^2 + (x[2] - 2)^2
+    constraint(res, x, p) = (res[1] = x[1] + x[2]; nothing)
+    for backend in (AutoForwardDiff(), AutoSparse(AutoForwardDiff()))
+        f = OptimizationFunction(objective, backend; cons = constraint)
+        for (u0, lcons, ucons) in (
+                ([0.0, 0.0], [2], [2]),
+                ([0.0, 0.0], [2], [2.0]),
+                (Float32[0, 0], [2.0], [2.0]),
+                (Float32[0, 0], Float32[2], Float32[2]),
+                ([0, 0], [2.0], [2.0]),
+            )
+            sol = solve(OptimizationProblem(f, u0; lcons, ucons), SnoptOptimizer())
+            @test SciMLBase.successful_retcode(sol)
+            @test sol.u ≈ [0.5, 1.5] atol = 1.0e-5
+        end
+    end
+end
+
 include("additional_tests.jl")
 include("advanced_features.jl")
 include("problem_types.jl")

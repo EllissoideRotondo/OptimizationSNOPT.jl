@@ -1,6 +1,6 @@
 mutable struct SnoptCache{
-        T, F <: OptimizationFunction, RC, LB, UB, I, S,
-        JT <: AbstractMatrix{T}, CB, O,
+        F <: OptimizationFunction, RC, LB, UB, I, S,
+        JT <: AbstractMatrix{Float64}, CB, O,
     } <: SciMLBase.AbstractOptimizationCache
     const f::F
     const n::Int
@@ -9,8 +9,8 @@ mutable struct SnoptCache{
     const lb::LB
     const ub::UB
     const int::I
-    const lcons::Vector{T}
-    const ucons::Vector{T}
+    const lcons::Vector{Float64}
+    const ucons::Vector{Float64}
     const sense::S
     J::JT
     const callback::CB
@@ -107,7 +107,10 @@ function SnoptCache(
         @warn "SNOPT is a continuous NLP solver; integer variables (`int` in " *
               "OptimizationProblem) are relaxed and solved as continuous"
     end
-    reinit_cache = OptimizationBase.ReInitCache(prob.u0, prob.p) # everything that can be changed via `reinit`
+    # SNOPT evaluates the problem at Float64 points, and the prepared derivatives accept
+    # only the element type of the point they were prepared with.
+    u0 = eltype(prob.u0) === Float64 ? prob.u0 : Float64.(prob.u0)
+    reinit_cache = OptimizationBase.ReInitCache(u0, prob.p) # everything that can be changed via `reinit`
     show_trace = snopt_show_trace(verbose)
     final_verbose = verbose
 
@@ -116,16 +119,15 @@ function SnoptCache(
         prob.f, reinit_cache, prob.f.adtype, num_cons;
         g = true, cons_j = true
     )
-    T = eltype(prob.u0)
-    n = length(prob.u0)
+    n = length(u0)
 
     J = if isnothing(f.cons_jac_prototype)
-        zeros(T, num_cons, n)
+        zeros(num_cons, n)
     else
-        similar(f.cons_jac_prototype, T)
+        similar(f.cons_jac_prototype, Float64)
     end
-    lcons = prob.lcons === nothing ? fill(T(-Inf), num_cons) : prob.lcons
-    ucons = prob.ucons === nothing ? fill(T(Inf), num_cons) : prob.ucons
+    lcons = prob.lcons === nothing ? fill(-Inf, num_cons) : Vector{Float64}(prob.lcons)
+    ucons = prob.ucons === nothing ? fill(Inf, num_cons) : Vector{Float64}(prob.ucons)
 
     sys = f.sys isa SymbolicIndexingInterface.SymbolCache{Nothing, Nothing, Nothing} ?
         nothing : f.sys
