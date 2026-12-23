@@ -2,8 +2,7 @@ using OptimizationSNOPT
 using Test
 
 @testset "Trace frequencies reject Boolean values" begin
-    # Given a Boolean where the API requires a positive integer,
-    # when a trace level is constructed, then construction must fail.
+    # `Bool` is a subtype of `Integer`, so the type of the argument alone does not reject it.
     for constructor in (SnoptTraceMinimal, SnoptTraceAll)
         @test_throws ArgumentError constructor(print_frequency = true)
         @test_throws ArgumentError constructor(store_frequency = false)

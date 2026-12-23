@@ -24,10 +24,6 @@ export SnoptTraceAll
 export SnoptTraceEntry
 export SnoptTraceMinimal
 
-# Share SNOPT's process lock because Fortran permits one active workspace.
-# Solves run sequentially; use separate processes for parallel solves.
-const SNOPT_GLOBAL_LOCK = SNOPT.SNOPT_LOCK
-
 """
     SnoptOptimizer(; major_iterations_limit = 1000, minor_iterations_limit = 500,
                    major_optimality_tolerance = 1.0e-6,
@@ -383,7 +379,7 @@ function validate_snopt_option_pairs_with_library!(options)
     # Note: this creates (and closes) a temporary SNOPT workspace, which — by
     # SNOPT's single-active-workspace rule — finalizes any manually managed
     # SNOPT.jl workspace that is currently open in the process.
-    lock(SNOPT_GLOBAL_LOCK) do
+    SNOPT.with_snopt_lock() do
         ws = initialize("", "", 1000, 1000)
         try
             redirect_stdout(devnull) do
@@ -547,14 +543,14 @@ function map_optimizer_args(
             ucon = user_ucons,
             algorithm = opt,
             sense = cache.sense,
-            ws_rw = ws.rw,
+            workspace_optimality = () -> SNOPT.dual_infeasibility(ws),
             trace_from_snlog
         )
 
         objfun = make_objfun(
             x -> eval_objective(cache, x),
             (g, x) -> eval_objective_gradient(cache, g, x),
-            ws.iw;
+            ws;
             callback = logger
         )
 
@@ -563,7 +559,7 @@ function map_optimizer_args(
                 (c, x) -> eval_constraint(cache, c, x),
                 (jnzval, x) -> eval_constraint_jacobian(cache, jnzval, x),
                 J,
-                ws.iw;
+                ws;
                 callback = logger
             )
         else
@@ -707,7 +703,9 @@ function SciMLBase.__solve(cache::SnoptCache)
     cache.iterations[] = 0
 
     start_time = time()
-    opt_setup, logger, minimizer, lambda = lock(SNOPT_GLOBAL_LOCK) do
+    # SNOPT permits one active workspace in each process, so solves run one at a time;
+    # separate processes solve in parallel.
+    opt_setup, logger, minimizer, lambda = SNOPT.with_snopt_lock() do
         opt_setup, logger = run_snopt_attempt(cache, maxiters, maxtime, abstol, reltol)
         if snopt_returned_without_evaluating(opt_setup)
             close(opt_setup.ws)

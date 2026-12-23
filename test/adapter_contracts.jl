@@ -8,17 +8,6 @@
     @test sol.trace === nothing
 end
 
-@testset "Adapter workspace operations share the SNOPT process lock" begin
-    excluded = lock(SNOPT.SNOPT_LOCK) do
-        fetch(@async begin
-            acquired = trylock(OptimizationSNOPT.SNOPT_GLOBAL_LOCK)
-            acquired && unlock(OptimizationSNOPT.SNOPT_GLOBAL_LOCK)
-            !acquired
-        end)
-    end
-    @test excluded
-end
-
 @testset "Additional option names ignore case and repeated whitespace" begin
     for key in ("MAJOR ITERATIONS LIMIT", "Major Iterations Limit", "major   iterations limit")
         @test_throws ArgumentError SnoptOptimizer(additional_options = Dict(key => 2))

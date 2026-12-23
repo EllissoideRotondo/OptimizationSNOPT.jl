@@ -9,7 +9,6 @@ struct SnoptTraceLevel
     store_frequency::Int
 end
 
-const SNOPT_DUAL_INFEASIBILITY_INDEX = 430
 const TRACE_HEADER_REPEAT_INTERVAL = 25
 
 function validate_trace_frequency(name::Symbol, value)
@@ -153,7 +152,7 @@ snopt_store_trace(store_trace::Bool) = store_trace
 snopt_store_trace(::Val{true}) = true
 snopt_store_trace(::Val{false}) = false
 
-mutable struct SnoptProgressLogger{C, I, A, S}
+mutable struct SnoptProgressLogger{C, I, A, S, W}
     progress::Bool
     callback::C
     show_trace::Bool
@@ -181,7 +180,7 @@ mutable struct SnoptProgressLogger{C, I, A, S}
     last_constraints::Vector{Float64}
     last_constraint_violation::Ref{Float64}
     last_optimality::Ref{Float64}
-    ws_rw::Vector{Float64}
+    workspace_optimality::W
     pending_entry::Ref{Union{Nothing, SnoptTraceEntry}}
     rows_printed::Ref{Int}
     trace_history::Vector{SnoptTraceEntry}
@@ -203,7 +202,7 @@ function SnoptProgressLogger(
         ucon = Float64[],
         algorithm = nothing,
         sense = OptimizationBase.MinSense,
-        ws_rw = Float64[],
+        workspace_optimality = () -> NaN,
         trace_from_snlog::Bool = false
     )
     return SnoptProgressLogger(
@@ -234,7 +233,7 @@ function SnoptProgressLogger(
         zeros(length(lcon)),
         Ref(NaN),
         Ref(NaN),
-        ws_rw isa Vector{Float64} ? ws_rw : Float64.(ws_rw),
+        workspace_optimality,
         Ref{Union{Nothing, SnoptTraceEntry}}(nothing),
         Ref(0),
         SnoptTraceEntry[]
@@ -313,13 +312,9 @@ function print_trace_entry(io::IO, entry::SnoptTraceEntry, level::SnoptTraceLeve
     return nothing
 end
 
-function snopt_workspace_value(values::Vector{Float64}, index::Int)
-    return length(values) >= index ? values[index] : NaN
-end
-
 function current_optimality(cb::SnoptProgressLogger)
     isfinite(cb.last_optimality[]) && return max(cb.last_optimality[], 0.0)
-    value = snopt_workspace_value(cb.ws_rw, SNOPT_DUAL_INFEASIBILITY_INDEX)
+    value = cb.workspace_optimality()
     return isfinite(value) ? max(value, 0.0) : NaN
 end
 

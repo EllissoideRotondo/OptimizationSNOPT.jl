@@ -154,8 +154,6 @@ include("adapter_contracts.jl")
     @test occursin("Algorithm: SnoptOptimizer", color_trace)
 
     io = IOBuffer()
-    ws_rw = zeros(430)
-    ws_rw[430] = 0.25
     all_logger = OptimizationSNOPT.SnoptProgressLogger(
         false, nothing, true, 2, nothing, Ref(0), io;
         trace_level = OptimizationSNOPT.SnoptTraceAll(),
@@ -164,7 +162,7 @@ include("adapter_contracts.jl")
         lcon = [1.0],
         ucon = [1.0],
         store_trace = Val(true),
-        ws_rw
+        workspace_optimality = () -> 0.25
     )
     @test all_logger((kind = :objective, major_iter = 1, minor_iter = 2,
         x = [3.0, 1.0], f = 7.0))
@@ -225,7 +223,7 @@ include("adapter_contracts.jl")
 end
 
 if !SNOPT.has_snopt()
-    @info "SNOPT shared library not found — skipping all tests"
+    @info "SNOPT library not found; the tests that call the solver are skipped"
     exit(0)
 end
 
@@ -297,6 +295,25 @@ end
             test_hs071(backend, SnoptOptimizer())
         end
     end
+end
+
+@testset "A solve waits for the SNOPT process lock" begin
+    finished = Threads.Atomic{Bool}(false)
+    task = SNOPT.with_snopt_lock() do
+        started = Base.Event()
+        task = @async begin
+            notify(started)
+            solution = solve(prob, SnoptOptimizer())
+            finished[] = true
+            solution
+        end
+        wait(started)
+        # The task runs on this thread until it needs the lock.
+        yield()
+        @test !finished[]
+        task
+    end
+    @test SciMLBase.successful_retcode(fetch(task))
 end
 
 include("additional_tests.jl")
