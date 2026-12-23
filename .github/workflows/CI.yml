@@ -1,10 +1,12 @@
 name: CI
 
-# Run on pushes to any branch in this repo. Only collaborators can push branches
-# here, so this covers all branches you own while excluding external pull requests.
 on:
   push:
     branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -12,29 +14,19 @@ concurrency:
 
 jobs:
   test:
-    name: Julia ${{ matrix.version }} / OptimizationSNOPT
-    runs-on: [self-hosted, linux, x64, deimos, snopt]
-    env:
-      SNOPTDIR: /usr/lib
-      GIT_EXEC_PATH: /home/alex/.local/runner-git/usr/libexec/git-core
+    # Hosted runners have no SNOPT library, so this job runs the tests that do not
+    # call the solver. Run the solver tests on a machine with the library.
+    name: Julia ${{ matrix.version }} (no SNOPT library)
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         version: ['1.11', '1']
     steps:
-      - name: Add user git
-        run: echo "/home/alex/.local/runner-git/usr/bin" >> "$GITHUB_PATH"
-      # Develop the sibling checkout so CI tests against the current SNOPT.jl main.
       - uses: actions/checkout@v4
-        with:
-          path: OptimizationSNOPT.jl
-      - uses: actions/checkout@v4
-        with:
-          repository: EllissoideRotondo/SNOPT.jl
-          path: SNOPT.jl
       - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v2
-      - name: Instantiate and test
-        run: julia --project=OptimizationSNOPT.jl -e 'using Pkg; Pkg.develop(path="SNOPT.jl"); Pkg.instantiate(); Pkg.test("OptimizationSNOPT")'
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1

@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     tags: ['*']
+  pull_request:
+    branches: [main]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -11,28 +13,15 @@ concurrency:
 
 jobs:
   docs:
-    runs-on: [self-hosted, linux, x64, deimos, snopt]
-    env:
-      SNOPTDIR: /usr/lib
-      GIT_EXEC_PATH: /home/alex/.local/runner-git/usr/libexec/git-core
-    defaults:
-      run:
-        working-directory: OptimizationSNOPT.jl
+    # Hosted runners have no SNOPT library, so the build renders the pages without
+    # running the doctests. Run them on a machine with the library.
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: read
       statuses: write
     steps:
-      - name: Add user git
-        working-directory: ${{ github.workspace }}
-        run: echo "/home/alex/.local/runner-git/usr/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@v4
-        with:
-          path: OptimizationSNOPT.jl
-      - uses: actions/checkout@v4
-        with:
-          repository: EllissoideRotondo/SNOPT.jl
-          path: SNOPT.jl
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1'
@@ -40,8 +29,7 @@ jobs:
       - name: Install documentation dependencies
         run: >-
           julia --project=docs -e
-          'using Pkg; Pkg.develop(path="../SNOPT.jl");
-          Pkg.develop(path="."); Pkg.instantiate()'
+          'using Pkg; Pkg.develop(PackageSpec(path = pwd())); Pkg.instantiate()'
       - name: Build and deploy
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
